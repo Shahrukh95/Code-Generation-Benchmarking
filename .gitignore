@@ -15,6 +15,7 @@ wheels/
 # Text files
 plans/
 *.pdf
+results/*.md
 
 # HTML files
 *.html
