@@ -1,9 +1,9 @@
 # local imports
 import json
 
-from src import model_clients, prompts
+from src import model_clients, prompts, extractor
 
-MODEL_NAME = "gpt-5.4-mini"
+MODEL_NAME = "gpt-5.4"
 MAX_RETRIES = 5
 
 
@@ -41,15 +41,32 @@ def main():
             print(generated_code)
 
             # -- Check Generated Code ---
-            is_code_only = check_code_only(generated_code)
-            print(f"CHECK: Is the generated code only code without any intros or outros? {is_code_only}\n")
+            extracted_code = extractor.extract_code_from_response(generated_code)
+            is_code_found = extracted_code is not None
 
-            if is_code_only:
+            print(f"CHECK: Is code found in the generated response? {is_code_found}\n")
+
+            if is_code_found:
                 break
             elif attempt_number == MAX_RETRIES - 1:
-                print(f"Max retries reached for this task. Moving on to the next task.")
+                print(f"Max retries reached for this task. Code was either not generated or not found. Moving on to the next task.\n")
             else:
-                print(f"Retrying code generation because the generated code had intros or outros.")
+                print(f"Retrying code generation because no code block was found in the generated response.\n")
+            
+            # --- Correctness Validation ---
+
+
+            # --- Performance benchmarking ---
+
+
+            # --- Accpet or Reject ---
+
+
+            # --- Store Results ---
+
+            
+
+
 
 
 
