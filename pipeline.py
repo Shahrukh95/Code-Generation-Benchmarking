@@ -1,25 +1,133 @@
-# local imports
 import json
+import re
+import timeit
+from math import inf
+from typing import List
 
-from src import model_clients, prompts, extractor, validator, timer
+from dotenv import load_dotenv
+from openai import OpenAI
 
-MODEL_NAME = "gpt-5.4"
+load_dotenv()
+
+MODEL_NAME = "gpt-5.5"
 MAX_RETRIES = 5
+MAX_HTTP_RETRIES = 5
 PERFORMANCE_RUNS = 100
-REGRESSION_THRESHOLD = 1.10 # 10% slower than canonical is considered a regression
+REGRESSION_THRESHOLD = 1.10  # 10% slower than canonical is considered a regression
 
+client = OpenAI(max_retries=MAX_HTTP_RETRIES)
+
+
+# --- Model Client ---
+def model_openai(model: str, instructions: str, prompt: str) -> str:
+    """Function to interact with OpenAI API and get a response based on the provided model, instructions, and prompt."""
+    response = client.responses.create(
+        model=model,
+        reasoning={"effort": "xhigh"},
+        instructions=instructions,
+        input=prompt,
+    )
+    return response.output_text
+
+
+# --- Prompts ---
+def prompt_code_generate(task_name: str, markdown_description: str) -> tuple[str, str]:
+    instruction_prompt = "You are a code generation assistant. Generate code based on the provided task name and markdown description."
+
+    user_prompt = f"Task Name: {task_name}\n\nGenerate a Python solution for the following problem. Implement the solution as a class named 'Solution'. Wrap the code in a Python markdown code block. Do not write any intros or outros outside the code block. Include a brief docstring at the top of the code mentioning the algorithm you are implementing, but do not include any inline comments.\n\n\n{markdown_description}\n\n"
+
+    return instruction_prompt, user_prompt
+
+
+# --- Code Extraction ---
+def extract_code_from_response(response: str) -> str | None:
+    """Extracts the code from the model's response by looking for Python code blocks in markdown format. If code blocks are found, it returns the first code block as a string. If no code block is found, it returns None."""
+    code_blocks = re.findall(r'```python\n(.*?)```', response, re.DOTALL)
+    if code_blocks:
+        return str(code_blocks[0]).strip()
+
+    return None
+
+
+# --- Validation ---
+def validate_code(extracted_code: str, test_cases: str) -> tuple[list[str], int, int]:
+    # Set up a namespace for the exec environment, and manual imports for the canonical solutions that use List and inf
+    namespace = {
+        "__builtins__": __builtins__,
+        "List": List,
+        "inf": inf,
+    }
+    exec(extracted_code, namespace)
+    namespace["solution"] = namespace["Solution"]()
+
+    results = []
+    for line in test_cases.strip().splitlines():
+        line = line.strip()
+        if line.startswith("assert"):
+            try:
+                exec(line, namespace)
+                results.append(f"- PASS: {line}")
+            except AssertionError:
+                results.append(f"- FAIL: {line}")
+            except Exception as e:
+                results.append(f"- ERROR: {line} - {e}")
+
+    passed = sum(1 for r in results if r.startswith("- PASS"))
+    total = len(results)
+
+    return results, passed, total
+
+
+def log_results(task_name: str, results: list[str], passed: int, total: int, output_file: str, write_mode: str):
+    with open(output_file, write_mode, encoding="utf-8") as f:
+        if write_mode == "w":
+            f.write(f"## {task_name}\n\n")
+        f.write(f"**Result: {passed}/{total} passed**\n\n")
+        f.write("\n".join(results))
+        f.write("\n\n---\n\n")
+
+
+# --- Performance Benchmarking ---
+def benchmark_code(extracted_code: str, test_cases: str, runs: int) -> float:
+    """Returns average execution time in milliseconds over `runs` repetitions."""
+    # Set up a namespace for the exec environment, and manual imports for the canonical solutions that use List and inf
+    namespace = {
+        "__builtins__": __builtins__,
+        "List": List,
+        "inf": inf,
+    }
+    exec(extracted_code, namespace)
+    namespace["solution"] = namespace["Solution"]()
+
+    # Collect only assert statements as the workload to time
+    assert_statements = [
+        line.strip() for line in test_cases.strip().splitlines()
+        if line.strip().startswith("assert")
+    ]
+    combined_code = "\n".join(assert_statements)
+
+    elapsed_time = timeit.timeit(
+        stmt=lambda: exec(combined_code, namespace),
+        number=runs
+    )
+
+    average_ms = (elapsed_time / runs) * 1000
+    return average_ms
+
+
+# --- Pipeline Helpers ---
 def generate_code(task_name: str, markdown_description: str) -> str:
     """Function to generate code based on the task name and markdown description using the OpenAI API."""
-    instruction_prompt, user_prompt = prompts.prompt_code_generate(task_name, markdown_description)
-    generated_code = model_clients.model_openai(MODEL_NAME, instruction_prompt, user_prompt)
+    instruction_prompt, user_prompt = prompt_code_generate(task_name, markdown_description)
+    generated_code = model_openai(MODEL_NAME, instruction_prompt, user_prompt)
     return generated_code
 
 
 def validate_and_log(task_name: str, extracted_code: str, test_cases: str, output_file: str, write_mode: str) -> tuple[int, int]:
     """Function to validate the extracted code using the provided test cases and log the results."""
-    results, results_passed, results_total = validator.validate_code(extracted_code, test_cases)
+    results, results_passed, results_total = validate_code(extracted_code, test_cases)
 
-    validator.log_results(task_name, results, results_passed, results_total, output_file, write_mode)
+    log_results(task_name, results, results_passed, results_total, output_file, write_mode)
 
     return results_passed, results_total
 
@@ -40,6 +148,7 @@ def build_result(problem_idx: int, task_name: str, tests_passed: bool, accepted:
     }
 
 
+# --- Main Pipeline ---
 def main():
     benchmark_results = []
 
@@ -54,7 +163,7 @@ def main():
         task_name = task["task_name"]
         # Use markdown_description because it does not contian raw HTML tags
         markdown_description = task["markdown_description"]
-        
+
 
         extracted_code = None
         for attempt_number in range(MAX_RETRIES):
@@ -67,7 +176,7 @@ def main():
                 continue
 
             # --- 3. Check Generated Code ---
-            extracted_code = extractor.extract_code_from_response(generated_code)
+            extracted_code = extract_code_from_response(generated_code)
 
             if extracted_code is not None:
                 if "class Solution" not in extracted_code:
@@ -88,7 +197,7 @@ def main():
             continue
 
         # --- 4. Correctness Validation ---
-        # Part 1 - small test cases                
+        # Part 1 - small test cases
         short_tests_passed, short_tests_total = validate_and_log(task_name, extracted_code, task["small_test_cases"], f"results/{task_name}_output.md", write_mode="w")
         print(f"SMALL TESTS: {short_tests_passed}/{short_tests_total} passed")
 
@@ -109,18 +218,18 @@ def main():
         # --- 5. Performance benchmarking ---
         # Canonical solution time
         canonical_solution = task["canonical_solution"]
-        canonical_avg_ms = timer.benchmark_code(canonical_solution, task["test_case"], runs=PERFORMANCE_RUNS)
+        canonical_avg_ms = benchmark_code(canonical_solution, task["test_case"], runs=PERFORMANCE_RUNS)
         print(f"BENCHMARK: Canonical solution avg {canonical_avg_ms:.3f}ms over {PERFORMANCE_RUNS} runs")
-        
+
         # Generated solution time
-        avg_ms = timer.benchmark_code(extracted_code, task["test_case"], runs=PERFORMANCE_RUNS)
+        avg_ms = benchmark_code(extracted_code, task["test_case"], runs=PERFORMANCE_RUNS)
         print(f"BENCHMARK: Generated solution avg {avg_ms:.3f}ms over {PERFORMANCE_RUNS} runs")
 
         # Calculate relative performance
         relative_performance = (avg_ms / canonical_avg_ms) * 100 if canonical_avg_ms > 0 else None
         print(f"BENCHMARK: Relative performance of generated code w.r.t canonical solution: {relative_performance:.2f}%\n")
 
-        # --- 6. Check Performance ---
+        # --- 6. Check Performance and Decide ---
         is_acceptable_performance = avg_ms <= canonical_avg_ms * REGRESSION_THRESHOLD
         if is_acceptable_performance:
             print(f"ACCEPTED: Generated code is within acceptable performance range (<= {REGRESSION_THRESHOLD*100:.0f}% of canonical time).\n")
