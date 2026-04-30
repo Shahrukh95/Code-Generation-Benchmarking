@@ -1,6 +1,6 @@
 # Prompts Used for LLM Code Generation
 
-The pipeline uses a two-part prompt structure (system instruction + user message) via the OpenAI Responses API.
+The pipeline uses two types of prompt roles namely, `system` and `user` prompts.
 
 ---
 
@@ -23,13 +23,14 @@ Generate a Python solution for the following problem. Implement the solution as 
 {markdown_description}
 ```
 
-Where `{task_name}` and `{markdown_description}` are populated per task from the dataset JSON at runtime.
+Where `{task_name}` and `{markdown_description}` are populated per task from the JSON dataset at runtime.
 
 ---
 
-## Design Notes
+## Description of 'User Prompt':
 
-- The instruction to use `class Solution` is explicit so that the extractor can reliably detect and validate the presence of the class.
-- The prohibition on intros/outros ensures the response contains only a single fenced code block, making extraction deterministic.
-- The docstring requirement encourages the model to state its algorithmic approach, which aids readability of the saved `optimized_task_N.py` files.
-- Inline comments are suppressed to keep the generated code clean and concise.
+- The instruction to use a 'Python markdown code block' was included so that the regex extractor can deterministically extract the generated solution.
+- The class must be explicitly named 'Solution' because the dataset's `small_test_cases` instantiates it as `Solution()`, and every assertion in `test_case` references `solution.<method>(...)`. These are baked into the dataset and executed as-is.
+- The prohibition on intros/outros ensures that the response contains only code block/s for the regex to extract.
+- The docstring requirement encourages the model to state its algorithmic approach before generating the code. This often leads to faster solutions.
+- Inline comments are suppressed to keep the generated code concise.
