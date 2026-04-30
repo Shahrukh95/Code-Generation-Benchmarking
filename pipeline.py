@@ -175,7 +175,7 @@ def main():
                 print(f"Exception occured during code generation: {e}. Retrying...\n")
                 continue
 
-            # --- 3. Check Generated Code ---
+            # --- 3. Extract Generated Code ---
             extracted_code = extract_code_from_response(generated_code)
 
             if extracted_code is not None:
