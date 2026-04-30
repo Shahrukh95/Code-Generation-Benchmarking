@@ -1,0 +1,62 @@
+[
+    {
+        "problem_idx": 3,
+        "task_name": "Longest Substring Without Repeating Characters",
+        "small_tests": "3/3",
+        "large_tests": "100/100",
+        "tests_passed": true,
+        "canonical_avg_ms": 0.5648,
+        "llm_avg_ms": 0.5965,
+        "relative_performance_pct": 105.62,
+        "accepted": true,
+        "reason": "All tests passed and performance within regression threshold"
+    },
+    {
+        "problem_idx": 4,
+        "task_name": "Median of Two Sorted Arrays",
+        "small_tests": "2/2",
+        "large_tests": "100/100",
+        "tests_passed": true,
+        "canonical_avg_ms": 2.0122,
+        "llm_avg_ms": 2.514,
+        "relative_performance_pct": 124.94,
+        "accepted": false,
+        "reason": "All tests passed but performance of generated code exceeds regression threshold"
+    },
+    {
+        "problem_idx": 10,
+        "task_name": "Regular Expression Matching",
+        "small_tests": "3/3",
+        "large_tests": "100/100",
+        "tests_passed": true,
+        "canonical_avg_ms": 1.6804,
+        "llm_avg_ms": 0.9089,
+        "relative_performance_pct": 54.08,
+        "accepted": true,
+        "reason": "All tests passed and performance within regression threshold"
+    },
+    {
+        "problem_idx": 11,
+        "task_name": "Container With Most Water",
+        "small_tests": "2/2",
+        "large_tests": "100/100",
+        "tests_passed": true,
+        "canonical_avg_ms": 1.8817,
+        "llm_avg_ms": 1.855,
+        "relative_performance_pct": 98.58,
+        "accepted": true,
+        "reason": "All tests passed and performance within regression threshold"
+    },
+    {
+        "problem_idx": 22,
+        "task_name": "Generate Parentheses",
+        "small_tests": "2/2",
+        "large_tests": "100/100",
+        "tests_passed": true,
+        "canonical_avg_ms": 37.5436,
+        "llm_avg_ms": 34.7267,
+        "relative_performance_pct": 92.5,
+        "accepted": true,
+        "reason": "All tests passed and performance within regression threshold"
+    }
+]

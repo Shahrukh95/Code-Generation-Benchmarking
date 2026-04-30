@@ -1,8 +1,15 @@
 import timeit
+from math import inf
+from typing import List
 
 def benchmark_code(extracted_code: str, test_cases: str, runs: int) -> float:
     """Returns average execution time in milliseconds over `runs` repetitions."""
-    namespace = {}
+    # Set up a namespace for the exec environment, and manual imports for the canonical solutions that use List and inf
+    namespace = {
+        "__builtins__": __builtins__,
+        "List": List,
+        "inf": inf,
+    }
     exec(extracted_code, namespace)
     namespace["solution"] = namespace["Solution"]()
 

@@ -1,15 +1,19 @@
+from math import inf
+from typing import List
 
 def validate_code(extracted_code: str, test_cases: str) -> tuple[list[str], int, int]:
-    namespace = {}
-    # Run the code in a shared namespace (unsecure for production)
+    # Set up a namespace for the exec environment, and manual imports for the canonical solutions that use List and inf
+    namespace = {
+        "__builtins__": __builtins__,
+        "List": List,
+        "inf": inf,
+    }
     exec(extracted_code, namespace)
     namespace["solution"] = namespace["Solution"]()
 
     results = []
     for line in test_cases.strip().splitlines():
         line = line.strip()
-        # if line == "solution = Solution()":
-        #     exec(line, namespace)
         if line.startswith("assert"):
             try:
                 exec(line, namespace)

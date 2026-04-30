@@ -23,15 +23,34 @@ def validate_and_log(task_name: str, extracted_code: str, test_cases: str, outpu
 
     return results_passed, results_total
 
+
+def build_result(problem_idx: int, task_name: str, tests_passed: bool, accepted: bool, small_passed: int, small_total: int, large_passed: int, large_total: int, canonical_avg_ms: float, llm_avg_ms: float, relative_performance_pct: float, reason: str) -> dict:
+    """Helper function to build a result dictionary for a task."""
+    return {
+        "problem_idx": problem_idx,
+        "task_name": task_name,
+        "small_tests": f"{small_passed}/{small_total}" if small_passed is not None else None,
+        "large_tests": f"{large_passed}/{large_total}" if large_passed is not None else None,
+        "tests_passed": tests_passed,
+        "canonical_avg_ms": round(canonical_avg_ms, 4) if canonical_avg_ms is not None else None,
+        "llm_avg_ms": round(llm_avg_ms, 4) if llm_avg_ms is not None else None,
+        "relative_performance_pct": round(relative_performance_pct, 2) if relative_performance_pct is not None else None,
+        "accepted": accepted,
+        "reason": reason
+    }
+
+
 def main():
+    benchmark_results = []
+
     # Load the json file
     with open("data/task_dataset.json", "r") as f:
         task_dataset = json.load(f)
 
     # Go over the tasks and generate code for each task
     for task in task_dataset:
-        
         # --- 1. Get Task Details ---
+        problem_idx = task["problem_idx"]
         task_name = task["task_name"]
         # Use markdown_description because it does not contian raw HTML tags
         markdown_description = task["markdown_description"]
@@ -46,7 +65,6 @@ def main():
             except Exception as e:
                 print(f"Exception occured during code generation: {e}. Retrying...\n")
                 continue
-            # print(generated_code)
 
             # --- 3. Check Generated Code ---
             extracted_code = extractor.extract_code_from_response(generated_code)
@@ -66,6 +84,7 @@ def main():
         # If all retries fail, skip to the next task
         if extracted_code is None:
             print(f"Max retries reached for this task. Code was either not generated or not found. Moving on to the next task.\n")
+            benchmark_results.append(build_result(problem_idx, task_name, None, None, None, None, None, None, None, None, None, "Code generation failed after max retries"))
             continue
 
         # --- 4. Correctness Validation ---
@@ -84,6 +103,7 @@ def main():
 
         if not all_passed:
             print(f"FAIL: Code did not pass all test cases. Will not proceed to performance benchmarking. Skipping to the next task.\n")
+            benchmark_results.append(build_result(problem_idx, task_name, False, False, short_tests_passed, short_tests_total, large_tests_passed, large_tests_total, None, None, None, "All tests did not pass"))
             continue
 
         # --- 5. Performance benchmarking ---
@@ -97,28 +117,30 @@ def main():
         print(f"BENCHMARK: Generated solution avg {avg_ms:.3f}ms over {PERFORMANCE_RUNS} runs")
 
         # Calculate relative performance
-        relative_performance = (avg_ms / canonical_avg_ms) * 100 if canonical_avg_ms > 0 else float('inf')
+        relative_performance = (avg_ms / canonical_avg_ms) * 100 if canonical_avg_ms > 0 else None
         print(f"BENCHMARK: Relative performance of generated code w.r.t canonical solution: {relative_performance:.2f}%\n")
 
-        # --- 6. Accept or Reject ---
-        accepted = avg_ms <= canonical_avg_ms * REGRESSION_THRESHOLD
-        if accepted:
+        # --- 6. Check Performance ---
+        is_acceptable_performance = avg_ms <= canonical_avg_ms * REGRESSION_THRESHOLD
+        if is_acceptable_performance:
             print(f"ACCEPTED: Generated code is within acceptable performance range (<= {REGRESSION_THRESHOLD*100:.0f}% of canonical time).\n")
         else:
             print(f"REJECTED: Generated code exceeds acceptable performance range (> {REGRESSION_THRESHOLD*100:.0f}% of canonical time).\n")
 
         # --- 7. Store Results ---
+        with open(f"results/optimized_task_{problem_idx}.py", "w", encoding="utf-8") as f:
+            f.write(extracted_code)
 
-            
+        performance_reason = "All tests passed and performance within regression threshold" if is_acceptable_performance else "All tests passed but performance of generated code exceeds regression threshold"
 
-        break
-
-
+        benchmark_results.append(build_result(problem_idx, task_name, True, is_acceptable_performance, short_tests_passed, short_tests_total, large_tests_passed, large_tests_total, canonical_avg_ms, avg_ms, relative_performance, performance_reason))
 
 
-        # for key, value in task.items():
-        #     print(f"**{key}**: {str(value)[:50]}...\n")
-        # break
+    # Save benchmark results to a JSON file
+    with open("results/benchmark_results.json", "w", encoding="utf-8") as f:
+        json.dump(benchmark_results, f, indent=4)
+    print("Saved benchmark results to: results/benchmark_results.json")
+
 
 
 if __name__ == "__main__":
