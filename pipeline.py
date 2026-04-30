@@ -3,7 +3,7 @@ import json
 
 from src import model_clients, prompts, extractor, validator, timer
 
-MODEL_NAME = "gpt-5.4"
+MODEL_NAME = "gpt-5.5"
 MAX_RETRIES = 5
 PERFORMANCE_RUNS = 100
 REGRESSION_THRESHOLD = 1.10 # 10% slower than canonical is considered a regression
